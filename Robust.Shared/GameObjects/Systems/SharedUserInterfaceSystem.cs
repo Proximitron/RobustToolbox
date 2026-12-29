@@ -14,12 +14,9 @@ using Robust.Shared.Reflection;
 using Robust.Shared.Threading;
 using Robust.Shared.Timing;
 using Robust.Shared.Utility;
-
-#region Starlight
 using Prometheus;
 using Robust.Shared.Configuration;
 using Stopwatch = System.Diagnostics.Stopwatch;
-#endregion
 
 namespace Robust.Shared.GameObjects;
 
@@ -151,6 +148,11 @@ public abstract partial class SharedUserInterfaceSystem : EntitySystem
     private void OnMessageReceived(BoundUIWrapMessage msg, EntityUid sender)
     {
         // This is more or less the main BUI method that handles all messages.
+
+        // Starlight-start
+        if (msg.UiKey == null! || msg.Message == null!)
+            return;
+        // Starlight-end
 
         var uid = GetEntity(msg.Entity);
 
