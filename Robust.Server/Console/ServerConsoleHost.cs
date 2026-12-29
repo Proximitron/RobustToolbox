@@ -225,7 +225,7 @@ namespace Robust.Server.Console
             // Starlight-end
             var session = _players.GetSessionByChannel(sender);
 
-            LogManager.GetSawmill(SawmillName).Info($"{FormatPlayerString(session)}:{text}");
+            LogManager.GetSawmill(SawmillName).Info($"{FormatPlayerString(session)}:{LogSanitizer.Clean(text, MaxLoggedCommandLength)}"); // Starlight-edit
 
             ExecuteCommand(session, text);
         }

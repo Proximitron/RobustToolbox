@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Unicode;
 using System.Timers;
 using JetBrains.Annotations;
+using Robust.Shared.Utility; // Starlight-edit
 using Serilog.Events;
 using TerraFX.Interop.Windows;
 
@@ -106,11 +107,11 @@ namespace Robust.Shared.Log
                     .Append(LogLevelToString(robustLevel))
                     .Append(sawmillName)
                     .Append(": ")
-                    .AppendLine(message.RenderMessage());
+                    .AppendLine(LogSanitizer.StripEscapes(message.RenderMessage())); // Starlight-edit
 
                 if (message.Exception != null)
                 {
-                    _line.AppendLine(message.Exception.ToString());
+                    _line.AppendLine(LogSanitizer.StripEscapes(message.Exception.ToString())); // Starlight-edit
                 }
 
                 if (System.Console.OutputEncoding.CodePage == WindowsConsole.NativeMethods.CodePageUtf8)

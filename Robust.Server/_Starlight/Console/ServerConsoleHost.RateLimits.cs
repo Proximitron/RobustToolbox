@@ -11,6 +11,8 @@ namespace Robust.Server.Console;
 
 internal partial class ServerConsoleHost
 {
+    private const int MaxLoggedCommandLength = 4096;
+
     private static readonly TimeSpan RateLimitLogInterval = TimeSpan.FromSeconds(10);
 
     [Dependency] private IConfigurationManager _rateLimitCfg = default!;

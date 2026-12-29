@@ -936,6 +936,10 @@ namespace Robust.Shared.Network
 
             var newStatus = (NetConnectionStatus) msg.ReadByte();
             var reason = msg.ReadString();
+            // Starlight-start
+            if (IsServer)
+                reason = LogSanitizer.Clean(reason, MaxClientDisconnectReason);
+            // Starlight-end
             _logger.Debug("{ConnectionEndpoint}: Status changed to {ConnectionStatus}, reason: {ConnectionStatusReason}",
                 sender.RemoteEndPoint, newStatus, reason);
 
