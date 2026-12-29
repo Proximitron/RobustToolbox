@@ -1205,6 +1205,17 @@ namespace Robust.Shared.Network
                 return true;
             }
 
+            // Starlight-start
+            if (IsServer && msg.Position > msg.LengthBytes * 8L)
+            {
+                if (_logPacketIssues)
+                    _logger.Warning($"{msg.SenderConnection.RemoteEndPoint}: Truncated {type.Name} packet.");
+
+                channel.Disconnect("Failed to deserialize packet.", false);
+                return true;
+            }
+            // Starlight-end
+
             if (_loggerPacket.IsLogLevelEnabled(LogLevel.Verbose))
                 _loggerPacket.Verbose($"RECV: {instance.GetType().Name} {msg.LengthBytes}");
 
