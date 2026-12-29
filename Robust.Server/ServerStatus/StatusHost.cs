@@ -337,8 +337,13 @@ namespace Robust.Server.ServerStatus
                 _context.Response.StatusCode = code;
                 _context.Response.ContentType = contentType;
 
+                // Starlight-start
                 if (RequestMethod == HttpMethod.Head)
+                {
+                    CloseResponse();
                     return;
+                }
+                // Starlight-end
 
                 using var writer = new StreamWriter(GetResponseStream(), EncodingHelpers.UTF8); // Starlight-edit
 
