@@ -256,6 +256,25 @@ namespace Robust.Server.Physics
             }
 
             _isSplitting = true;
+            // Starlight - start
+            try
+            {
+                CheckSplitsInner(uid, dirtyNodes, grid, splitComp);
+            }
+            finally
+            {
+                _isSplitting = false;
+            }
+            // Starlight - end
+        }
+
+        #region Starlight
+        private void CheckSplitsInner(
+            EntityUid uid,
+            HashSet<ChunkSplitNode> dirtyNodes,
+            MapGridComponent grid,
+            GridSplitNodeComponent splitComp)
+        {
             Log.Debug($"Started split check for {ToPrettyString(uid)}");
             _splitFrontier.Clear();
             _splitGrids.Clear();
@@ -454,9 +473,9 @@ namespace Robust.Server.Physics
             _splitGrids.Clear();
             _splitFrontier.Clear();
             Log.Debug($"Stopped split check for {ToPrettyString(uid)}");
-            _isSplitting = false;
             SendNodeDebug(oldGridUid);
         }
+        #endregion
 
         private void GenerateSplitNodes(EntityUid gridUid, MapGridComponent grid)
         {
