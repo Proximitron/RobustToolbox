@@ -241,9 +241,9 @@ namespace Robust.Shared.Network
                     request.Content = JsonContent.Create(joinReq);
                     request.Headers.Authorization = new AuthenticationHeaderValue("SS14Auth", authToken);
                 }
-                // Starlight-end
 
-                var joinResp = await _http.Client.SendAsync(request, cancel);
+                using var joinResp = await SendJoinRequest(connection, request, cancel);
+                // Starlight-end
 
                 joinResp.EnsureSuccessStatusCode();
 

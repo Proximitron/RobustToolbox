@@ -962,6 +962,7 @@ namespace Robust.Shared.Network
                     break;
 
                 case NetConnectionStatus.Disconnected:
+                    AbortPendingJoin(sender, reason); // Starlight-edit
                     if (_awaitingData.TryGetValue(sender, out var awaitInfo))
                     {
                         awaitInfo.Item1.Dispose();

@@ -44,7 +44,7 @@ namespace Robust.Shared.Network
                 _logger.Verbose($"{connection.RemoteEndPoint}: Starting handshake with peer ");
 
                 _logger.Verbose($"{connection.RemoteEndPoint}: Awaiting MsgLoginStart");
-                var incPacket = await AwaitData(connection, loginDeadline.Token); // Starlight-edit
+                var incPacket = await AwaitLoginData(connection, loginDeadline, nameof(MsgLoginStart)); // Starlight-edit
 
                 var msgLogin = new MsgLoginStart();
                 msgLogin.ReadFromBuffer(incPacket, _serializer);
@@ -126,7 +126,7 @@ namespace Robust.Shared.Network
                     _logger.Verbose(
                         $"{connection.RemoteEndPoint}: Awaiting MsgEncryptionResponse");
 
-                    incPacket = await AwaitData(connection, loginDeadline.Token); // Starlight-edit
+                    incPacket = await AwaitLoginData(connection, loginDeadline, nameof(MsgEncryptionResponse)); // Starlight-edit
 
                     var msgEncResponse = new MsgEncryptionResponse();
                     msgEncResponse.ReadFromBuffer(incPacket, _serializer);
@@ -194,10 +194,23 @@ namespace Robust.Shared.Network
                         if (!string.IsNullOrWhiteSpace(serverUrl))
                             url += $"&serverUrl={Uri.EscapeDataString(serverUrl)}";
                     }
+                    var authProvider = wantDiscord ? "discord" : wantSteam ? "steam" : "wizden";
                     _logger.Verbose(
-                        $"{connection.RemoteEndPoint}: Auth provider: {(wantDiscord ? "discord" : wantSteam ? "steam" : "wizden")}, " +
+                        $"{connection.RemoteEndPoint}: Auth provider: {authProvider}, " +
                         $"user ID: {msgEncResponse.UserId}");
-                    var joinedRespJson = await _http.Client.GetFromJsonAsync<HasJoinedResponse>(url);
+
+                    HasJoinedResponse? joinedRespJson;
+                    try
+                    {
+                        joinedRespJson = await QueryHasJoined(url);
+                    }
+                    catch (AuthRequestTimeoutException)
+                    {
+                        _authLogger.Error("{0}: hasJoined request to {1} auth server timed out, user ID: {2}",
+                            connection.RemoteEndPoint, authProvider, msgEncResponse.UserId);
+                        connection.Disconnect(AuthTimeoutReason);
+                        return;
+                    }
                     // Starlight-end
 
                     if (joinedRespJson is not {IsValid: true})
@@ -407,9 +420,10 @@ namespace Robust.Shared.Network
                 _logger.Info($"Peer {NetUtility.ToHexString(connection.RemoteUniqueIdentifier)} disconnected while handshake was in-progress.");
             }
             // Starlight-start
-            catch (OperationCanceledException) when (loginDeadline.TimedOut)
+            catch (LoginDataTimeoutException e)
             {
-                _logger.Info("{ConnectionEndpoint}: Login handshake timed out, disconnecting", connection.RemoteEndPoint);
+                _logger.Info("{ConnectionEndpoint}: Login handshake timed out waiting for {Expected}, disconnecting",
+                    connection.RemoteEndPoint, e.Expected);
                 connection.Disconnect(HandshakeTimeoutReason);
             }
             // Starlight-end

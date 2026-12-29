@@ -195,6 +195,12 @@ public abstract partial class CVars
     public static readonly CVarDef<float> NetHandshakeSetupTimeout =
         CVarDef.Create("net.handshake_setup_timeout", 120f, CVar.SERVERONLY);
 
+    public static readonly CVarDef<float> NetHandshakeHasJoinedTimeout =
+        CVarDef.Create("net.handshake_has_joined_timeout", 20f, CVar.SERVERONLY);
+
+    public static readonly CVarDef<float> NetHandshakeJoinTimeout =
+        CVarDef.Create("net.handshake_join_timeout", 30f, CVar.CLIENTONLY);
+
     /// <summary>
     /// Largest message in bytes a client may send to the server, larger ones get it disconnected. 0 disables the limit.
     /// Does not apply to uploads.
