@@ -28,6 +28,10 @@ namespace Robust.Shared.Network.Messages
             Tick = new GameTick(buffer.ReadVariableUInt32());
             var nVars = buffer.ReadInt16();
 
+            // Booleans are bitpacked, so they're 1 bit per
+            // nVars * (sizeof(string) + sizeof(byte)) + (nVars + 7) / 8
+            buffer.AssertAtLeastSize(nVars * (NetMessageExt.MinSizeOfString + sizeof(byte)) + (nVars + 7) / 8);
+
             NetworkedVars = new List<(string name, object value)>(nVars);
 
             for (int i = 0; i < nVars; i++)
@@ -62,10 +66,10 @@ namespace Robust.Shared.Network.Messages
                         value = buffer.ReadString();
                         break;
                     case CvarType.Float:
-                        value = buffer.ReadFloat();
+                        value = buffer.ReadFloat(serializer); // Starlight-edit
                         break;
                     case CvarType.Double:
-                        value = buffer.ReadDouble();
+                        value = buffer.ReadDouble(serializer); // Starlight-edit
                         break;
                     default:
                         throw new ArgumentOutOfRangeException(nameof(value), valType, $"CVar {name} is not of a valid CVar type!");

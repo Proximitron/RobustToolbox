@@ -19,9 +19,10 @@ internal sealed class MsgTransferData : NetMessage
     public override void ReadFromBuffer(NetIncomingMessage buffer, IRobustSerializer serializer)
     {
         var length = buffer.ReadVariableInt32();
-        if (length > BaseTransferImpl.BufferSize)
+        if (length < 0 || length > BaseTransferImpl.BufferSize) // Starlight-edit
             throw new Exception("Buffer size is too large");
 
+        buffer.AssertAtLeastSize(length);
         var arr = ArrayPool<byte>.Shared.Rent(length);
         buffer.ReadBytes(arr, 0, length);
 

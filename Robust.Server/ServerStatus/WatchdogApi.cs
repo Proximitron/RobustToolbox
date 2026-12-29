@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Net.Mime;
 using System.Text;
 using System.Text.Json;
+using System.Threading; // Starlight-edit
 using System.Threading.Tasks;
 using JetBrains.Annotations;
 using Robust.Shared;
@@ -58,16 +59,12 @@ namespace Robust.Server.ServerStatus
 
             if (_watchdogToken == null)
             {
-                _sawmill.Warning("Watchdog token is unset but received POST /update API call. Ignoring");
+                WarnTokenUnset("/update"); // Starlight-edit
                 return false;
             }
 
-            var auth = context.RequestHeaders["WatchdogToken"];
-
-            if (auth != _watchdogToken)
+            if (!IsAuthorized(context, "/update")) // Starlight-edit
             {
-                // Holy shit nobody read these logs please.
-                _sawmill.Verbose(@"Failed auth: ""{0}"" vs ""{1}""", auth, _watchdogToken);
                 await context.RespondErrorAsync(HttpStatusCode.Unauthorized);
                 return true;
             }
@@ -131,22 +128,18 @@ namespace Robust.Server.ServerStatus
 
             if (_watchdogToken == null)
             {
-                _sawmill.Warning("Watchdog token is unset but received POST /shutdown API call. Ignoring");
+                WarnTokenUnset("/shutdown"); // Starlight-edit
                 return false;
             }
 
-            if (!context.RequestHeaders.TryGetValue("WatchdogToken", out var auth))
+            if (!context.RequestHeaders.ContainsKey(WatchdogTokenHeader)) // Starlight-edit
             {
                 await context.RespondAsync("Expected WatchdogToken header", HttpStatusCode.BadRequest);
                 return true;
             }
 
-            if (auth != _watchdogToken)
+            if (!IsAuthorized(context, "/shutdown")) // Starlight-edit
             {
-                _sawmill.Verbose(
-                    "received POST /shutdown with invalid authentication token. Ignoring {0}, {1}",
-                    auth,
-                    _watchdogToken);
                 await context.RespondErrorAsync(HttpStatusCode.Unauthorized);
                 return true;
             }
@@ -192,13 +185,17 @@ namespace Robust.Server.ServerStatus
                 return;
             }
 
+            if (!TryBeginHeartbeat()) // Starlight-edit
+                return; // Starlight-edit
+
             _lastPing = realTime;
 
             try
             {
                 // Passing null as content works so...
                 _sawmill.Debug("Sending ping to watchdog...");
-                using var resp = await _httpClient.PostAsync(new Uri(_baseUri, $"server_api/{_watchdogKey}/ping"), null!);
+                using var cts = new CancellationTokenSource(HeartbeatTimeout); // Starlight-edit
+                using var resp = await _httpClient.PostAsync(new Uri(_baseUri, $"server_api/{_watchdogKey}/ping"), null!, cts.Token); // Starlight-edit
                 resp.EnsureSuccessStatusCode();
                 _sawmill.Debug("Succeeded in sending ping to watchdog");
             }
@@ -206,6 +203,16 @@ namespace Robust.Server.ServerStatus
             {
                 _sawmill.Error("Failed to send ping to watchdog:\n{0}", e);
             }
+            // Starlight-start
+            catch (Exception e)
+            {
+                LogHeartbeatFailure(e);
+            }
+            finally
+            {
+                EndHeartbeat();
+            }
+            // Starlight-end
         }
 
         public void Initialize()

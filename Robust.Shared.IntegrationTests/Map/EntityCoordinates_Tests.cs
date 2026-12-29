@@ -72,10 +72,10 @@ namespace Robust.UnitTesting.Shared.Map
         public void IsValid_NonFiniteVector_False(float x, float y)
         {
             var entityManager = IoCManager.Resolve<IEntityManager>();
-            entityManager.System<SharedMapSystem>().CreateMap(out var mapId);
-
-            var newEnt = entityManager.CreateEntityUninitialized(null, new MapCoordinates(new Vector2(x, y), mapId));
-            var coords = IoCManager.Resolve<IEntityManager>().GetComponent<TransformComponent>(newEnt).Coordinates;
+            // Starlight-start
+            var mapUid = entityManager.System<SharedMapSystem>().CreateMap();
+            var coords = new EntityCoordinates(mapUid, new Vector2(x, y));
+            // Starlight-end
 
             Assert.That(coords.IsValid(entityManager), Is.False);
         }
@@ -97,7 +97,7 @@ namespace Robust.UnitTesting.Shared.Map
         {
             var entMan = IoCManager.Resolve<IEntityManager>();
             var xformSys = entMan.System<SharedTransformSystem>();
-            var uid = entMan.SpawnEntity(null, MapCoordinates.Nullspace);
+            var uid = entMan.Spawn();
             var xform = entMan.GetComponent<TransformComponent>(uid);
             Assert.That(xform.Coordinates.Position, Is.EqualTo(Vector2.Zero));
             xformSys.SetLocalPosition(uid, Vector2.One);

@@ -20,17 +20,24 @@ internal sealed partial class PvsSystem
     ///     Invoked when a client ack message is received. Queues up for processing in parallel prior to sending game
     ///     state data.
     /// </summary>
-    private void OnClientAck(ICommonSession session, GameTick ackedTick)
+    internal void OnClientAck(ICommonSession session, GameTick ackedTick)
     {
-        DebugTools.Assert(ackedTick < _gameTiming.CurTick);
+        // Starlight-start
+        if (IsInvalidAck(session, ackedTick))
+            return;
+        // Starlight-end
+
         if (!PlayerData.TryGetValue(session, out var sessionData))
             return;
 
-        if (ackedTick <= sessionData.LastReceivedAck)
-            return;
+        lock (PendingAcks)
+        {
+            if (ackedTick <= sessionData.LastReceivedAck)
+                return;
 
-        sessionData.LastReceivedAck = ackedTick;
-        PendingAcks.Add(session);
+            sessionData.LastReceivedAck = ackedTick;
+            PendingAcks.Add(session);
+        }
     }
 
     /// <summary>
@@ -39,6 +46,8 @@ internal sealed partial class PvsSystem
     /// <param name="histogram"></param>
     private WaitHandle? ProcessQueuedAcks()
     {
+        // ProcessDisconnections has already waited for the send job and this runs on the game thread too sooo.
+        // ReSharper disable InconsistentlySynchronizedField
         if (PendingAcks.Count == 0)
             return null;
 
@@ -51,6 +60,7 @@ internal sealed partial class PvsSystem
         }
 
         PendingAcks.Clear();
+        // ReSharper restore InconsistentlySynchronizedField
 
         if (!_async)
         {

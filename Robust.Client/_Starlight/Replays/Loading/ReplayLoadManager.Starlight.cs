@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using Robust.Shared;
 using Robust.Shared.GameStates;
 using Robust.Shared.Replays;
 using Robust.Shared.Utility;
@@ -12,7 +13,7 @@ namespace Robust.Client.Replays.Loading;
 
 public sealed partial class ReplayLoadManager
 {
-    private sealed record DecodedBlock(ResPath FileName, List<GameState> States, List<ReplayMessage> Messages);
+    private sealed record DecodedBlock(ResPath FileName, List<GameState> States, List<ReplayMessage> Messages, long Cost);
 
     private IEnumerable<(GameState State, ReplayMessage Messages)> StreamHistoryParallel(
         IReplayFileReader fileReader,
@@ -33,7 +34,9 @@ public sealed partial class ReplayLoadManager
         if (names.Count != totalData)
             throw new Exception("Could not read expected amount of data files from replay");
 
+        var maxBlockSize = ReplayBlockReader.GetMaxBlockSize(_confMan);
         var maxInFlight = Math.Clamp(Environment.ProcessorCount - 1, 1, 8);
+        var budget = new ReplayDecodeBudget((long) _confMan.GetCVar(CVars.ReplayLoadMemoryBudget) * 1024 * 1024);
         var pending = new Queue<Task<DecodedBlock>>(maxInFlight);
         var nextToStart = 0;
 
@@ -43,8 +46,9 @@ public sealed partial class ReplayLoadManager
             {
                 while (pending.Count < maxInFlight && nextToStart < names.Count)
                 {
-                    var name = names[nextToStart++];
-                    pending.Enqueue(Task.Run(() => DecodeBlock(fileReader, name)));
+                    var index = nextToStart++;
+                    var name = names[index];
+                    pending.Enqueue(Task.Run(() => DecodeBlock(fileReader, name, index, maxBlockSize, budget)));
                 }
 
                 var block = pending.Dequeue().GetAwaiter().GetResult();
@@ -61,6 +65,8 @@ public sealed partial class ReplayLoadManager
                     yield return (state, block.Messages[i]);
                 }
 
+                budget.Release(block.Cost);
+
                 var blockCount = stats.TickCount - blockStart;
                 if (blockCount > 0)
                     blocks.Add(new BufferedReplayDataProvider.BlockMeta(block.FileName, blockStart, blockCount));
@@ -69,6 +75,8 @@ public sealed partial class ReplayLoadManager
         }
         finally
         {
+            // Blocks waiting for budget would otherwise wait forever for blocks that are never consumed.
+            budget.Cancel();
             foreach (var task in pending)
             {
                 try
@@ -82,36 +90,57 @@ public sealed partial class ReplayLoadManager
         }
     }
 
-    private DecodedBlock DecodeBlock(IReplayFileReader fileReader, ResPath name)
+    private DecodedBlock DecodeBlock(
+        IReplayFileReader fileReader,
+        ResPath name,
+        int index,
+        int maxBlockSize,
+        ReplayDecodeBudget budget)
     {
-        byte[] compressed;
-        lock (fileReader)
+        MemoryStream compressed;
+        long cost;
+        budget.WaitTurn(index);
+        try
         {
-            using var fileStream = fileReader.Open(name);
-            compressed = fileStream.CopyToArray();
+            lock (fileReader)
+            {
+                using var fileStream = ReplayFileLimits.Open(fileReader, name, ReplayBlockReader.GetMaxRawSize(maxBlockSize));
+                compressed = ReplayBlockReader.ReadRaw(fileStream, name, maxBlockSize);
+            }
+
+            var declaredSize = compressed.Length >= sizeof(int)
+                ? BitConverter.ToInt32(compressed.GetBuffer(), 0)
+                : 0;
+            cost = compressed.Length + Math.Clamp(declaredSize, 0, maxBlockSize);
+        }
+        catch
+        {
+            budget.EndTurn();
+            throw;
         }
 
-        var uncompressedSize = BitConverter.ToInt32(compressed);
-        var uncompressed = new MemoryStream(uncompressedSize);
-        using (var source = new MemoryStream(compressed, sizeof(int), compressed.Length - sizeof(int), writable: false))
-        using (var decompressStream = new ZStdDecompressStream(source))
+        budget.Reserve(cost);
+
+        try
         {
-            decompressStream.CopyTo(uncompressed);
+            var uncompressed = ReplayBlockReader.Read(compressed, name, maxBlockSize);
+
+            var states = new List<GameState>();
+            var messages = new List<ReplayMessage>();
+            while (uncompressed.Position < uncompressed.Length)
+            {
+                _serializer.DeserializeDirect(uncompressed, out GameState state);
+                _serializer.DeserializeDirect(uncompressed, out ReplayMessage msg);
+                states.Add(state);
+                messages.Add(msg);
+            }
+
+            return new DecodedBlock(name, states, messages, cost);
         }
-
-        DebugTools.Assert(uncompressedSize == uncompressed.Length);
-        uncompressed.Position = 0;
-
-        var states = new List<GameState>();
-        var messages = new List<ReplayMessage>();
-        while (uncompressed.Position < uncompressed.Length)
+        catch
         {
-            _serializer.DeserializeDirect(uncompressed, out GameState state);
-            _serializer.DeserializeDirect(uncompressed, out ReplayMessage msg);
-            states.Add(state);
-            messages.Add(msg);
+            budget.Release(cost);
+            throw;
         }
-
-        return new DecodedBlock(name, states, messages);
     }
 }

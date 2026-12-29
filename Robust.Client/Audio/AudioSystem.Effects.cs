@@ -23,7 +23,7 @@ public sealed partial class AudioSystem
         component.Effect = _audio.IsEfxSupported ? new AudioEffect(_audio) : new DummyAudioEffect();
     }
 
-    private void OnEffectShutdown(EntityUid uid, AudioEffectComponent component, ComponentShutdown args)
+    private void OnEffectShutdown(EntityUid uid, AudioEffectComponent component, ref ComponentShutdown args)
     {
         if (component.Effect is AudioEffect effect)
         {

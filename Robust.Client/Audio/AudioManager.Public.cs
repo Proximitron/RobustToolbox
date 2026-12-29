@@ -88,7 +88,6 @@ internal partial class AudioManager
         // Default orientation: at: (0, 0, -1)  up: (0, 1, 0)
         var at = new OpenTK.Mathematics.Vector3(0f, 0f, -1f);
         var up = new OpenTK.Mathematics.Vector3(vec.Y, vec.X, 0f);
-        // Starlight-edit: dropped an extra Orientation call (array alloc every audio tick) that this one overwrote anyway.
         AL.Listener(ALListenerfv.Orientation, ref at, ref up);
     }
 

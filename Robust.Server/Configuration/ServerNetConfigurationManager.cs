@@ -1,3 +1,4 @@
+using Robust.Shared;
 using Robust.Shared.Configuration;
 using Robust.Shared.Network;
 using Robust.Shared.Network.Messages;
@@ -37,6 +38,7 @@ internal sealed partial class ServerNetConfigurationManager : NetConfigurationMa
     private void PeerDisconnected(object? sender, NetDisconnectedArgs e)
     {
         _replicatedCVars.Remove(e.Channel);
+        DropPendingNetVarMessages(e.Channel); // Starlight-edit
     }
 
     /// <inheritdoc />
@@ -49,7 +51,10 @@ internal sealed partial class ServerNetConfigurationManager : NetConfigurationMa
 
         if (_replicatedCVars.TryGetValue(channel, out var clientCVars) && clientCVars.TryGetValue(name, out var value))
         {
-            return (T)value;
+            // Starlight-start
+            if (value is T typed)
+                return typed;
+            // Starlight-end
         }
 
         return (T)(cVar.DefaultValue!);
@@ -85,6 +90,11 @@ internal sealed partial class ServerNetConfigurationManager : NetConfigurationMa
 
         NetManager.ServerSendToAll(msg);
 
+        // Starlight-start
+        if (StarlightReplicatedCVars.IsForkOnly(name))
+            return;
+        // Starlight-end
+
         _replayRecording.RecordServerMessage(new ReplayMessage.CvarChangeMsg()
         {
             ReplicatedCvars = msg.NetworkedVars,
@@ -98,6 +108,7 @@ internal sealed partial class ServerNetConfigurationManager : NetConfigurationMa
         GameTick tick)
     {
         Sawmill.Debug($"{msgChannel} Handling replicated cvars...");
+        ReleasePendingNetVarMessage(msgChannel); // Starlight-edit
 
         // Client sent us a CVar update
         if (!_replicatedCVars.TryGetValue(msgChannel, out var clientCVars))
@@ -108,29 +119,27 @@ internal sealed partial class ServerNetConfigurationManager : NetConfigurationMa
 
         using var _ = Lock.ReadGuard();
 
+        // Starlight-start
+        var rejected = 0;
+        List<string>? rejectedNames = null;
+
         foreach (var (name, value) in networkedVars)
         {
-            if (!_configVars.TryGetValue(name, out var cVar))
+            switch (CheckClientNetVar(name, value))
             {
-                Sawmill.Warning($"{msgChannel} tried to replicate an unknown CVar '{name}.'");
-                continue;
-            }
-
-            if (!cVar.Registered)
-            {
-                Sawmill.Warning($"{msgChannel} tried to replicate an unregistered CVar '{name}.'");
-                continue;
-            }
-
-            if ((cVar.Flags & CVar.REPLICATED) != 0)
-            {
-                clientCVars[name] = value;
-                Sawmill.Debug($"name={name}, val={value}");
-            }
-            else
-            {
-                Sawmill.Warning($"{msgChannel} tried to replicate an un-replicated CVar '{name}.'");
+                case ClientNetVarCheck.Accept:
+                    clientCVars[name] = value;
+                    Sawmill.Debug($"name={name}, val={value}");
+                    break;
+                case ClientNetVarCheck.Reject:
+                    rejected += 1;
+                    AddRejectedNetVarName(ref rejectedNames, name);
+                    break;
             }
         }
+
+        if (rejected > 0)
+            LogRejectedNetVars(msgChannel, rejected, rejectedNames!);
+        // Starlight-end
     }
 }

@@ -11,12 +11,8 @@ using Robust.Shared.Utility;
 
 namespace Robust.Shared.Network.Messages
 {
-    public sealed class MsgState : NetMessage
+    public sealed partial class MsgState : NetMessage // Starlight-edit
     {
-        // Lidgren does not currently support unreliable messages above MTU.
-        // Ideally we would peg this to the actual configured MTU instead of the default constant, but oh well...
-        public const int ReliableThreshold = NetPeerConfiguration.kDefaultMTU - 20;
-
         // If a state is larger than this, we will compress it
         // TODO PVS make this a cvar
         // TODO PVS figure out optimal value
@@ -71,26 +67,7 @@ namespace Robust.Shared.Network.Messages
             MsgSize = buffer.LengthBytes;
             var uncompressedLength = buffer.ReadVariableInt32();
             var compressedLength = buffer.ReadVariableInt32();
-            MemoryStream finalStream;
-
-            // State is compressed.
-            if (compressedLength > 0)
-            {
-                var stream = RobustMemoryManager.GetMemoryStream(compressedLength);
-                buffer.ReadAlignedMemory(stream, compressedLength);
-
-                using var decompressStream = new ZStdDecompressStream(stream);
-                finalStream = RobustMemoryManager.GetMemoryStream(uncompressedLength);
-                finalStream.SetLength(uncompressedLength);
-                decompressStream.CopyTo(finalStream, uncompressedLength);
-                finalStream.Position = 0;
-            }
-            // State is uncompressed.
-            else
-            {
-                finalStream = RobustMemoryManager.GetMemoryStream(uncompressedLength);
-                buffer.ReadAlignedMemory(finalStream, uncompressedLength);
-            }
+            var finalStream = ReadStateStream(buffer, uncompressedLength, compressedLength); // Starlight-edit
 
             try
             {
@@ -134,14 +111,16 @@ namespace Robust.Shared.Network.Messages
         }
 
         /// <summary>
-        ///     Whether this state message is large enough to warrant being sent reliably.
-        ///     This is only valid after
+        ///     Whether this state is sent reliably. Only forced states are: full state requests, and states for a client
+        ///     that has not acked for <see cref="CVars.NetForceAckThreshold"/> ticks.
         /// </summary>
-        /// <returns></returns>
+        /// <remarks>
+        ///     Every other state is sent unreliably. The issue is if we drop a fragment for a state then we can choke waiting for the next reliable one.
+        ///     Instead just keep sending the deltas from the last ack and one of them is likely to get through successfully before recovering the dropped packet.
+        /// </remarks>
         public bool ShouldSendReliably()
         {
-            DebugTools.Assert(HasWritten, "Attempted to determine sending method before determining packet size.");
-            return ForceSendReliably || MsgSize > ReliableThreshold;
+            return ForceSendReliably || MsgSize > UnreliableSizeThreshold; // Starlight-edit
         }
 
         public override NetDeliveryMethod DeliveryMethod => ShouldSendReliably()

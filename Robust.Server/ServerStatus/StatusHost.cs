@@ -52,10 +52,12 @@ namespace Robust.Server.ServerStatus
 
         public async Task ProcessRequestAsync(HttpListenerContext context)
         {
-            var apiContext = (IStatusHandlerContext)new ContextImpl(context);
+            var apiContext = (IStatusHandlerContext)new ContextImpl(context, _cfg, _httpSawmill); // Starlight-edit
 
-            _httpSawmill.Info(
+            // Starlight-start
+            _httpSawmill.Debug(
                 $"{apiContext.RequestMethod} {apiContext.Url.PathAndQuery} from {apiContext.RemoteEndPoint}");
+            // Starlight-end
 
             try
             {
@@ -71,6 +73,15 @@ namespace Robust.Server.ServerStatus
                 // 404.
                 await apiContext.RespondAsync("Not Found", HttpStatusCode.NotFound);
             }
+            // Starlight-start
+            catch (StatusRequestTimeoutException)
+            {
+            }
+            catch (Exception e) when (IsClientDisconnect(e))
+            {
+                _httpSawmill.Debug($"Client {apiContext.RemoteEndPoint} disconnected during request: {e.Message}");
+            }
+            // Starlight-end
             catch (Exception e)
             {
                 _httpSawmill.Error($"Exception in StatusHost: {e}");
@@ -137,6 +148,7 @@ namespace Robust.Server.ServerStatus
         {
             var maxConnections = _cfg.GetCVar(CVars.StatusMaxConnections);
             var connectionsSemaphore = new SemaphoreSlim(maxConnections, maxConnections);
+            InitDownloadLimits(); // Starlight-edit
             while (true)
             {
                 var getContextTask = _listener!.GetContextAsync();
@@ -146,6 +158,11 @@ namespace Robust.Server.ServerStatus
                 {
                     return;
                 }
+
+                // Starlight-start
+                if (TryDispatchDownload(getContextTask))
+                    continue;
+                // Starlight-end
 
                 await connectionsSemaphore.WaitAsync();
 
@@ -194,6 +211,12 @@ namespace Robust.Server.ServerStatus
                 SetCVarIfUnmodified(CVars.BuildManifestHash, info.ManifestHash ?? "");
                 SetCVarIfUnmodified(CVars.BuildManifestDownloadUrl, info.ManifestDownloadUrl ?? "");
                 SetCVarIfUnmodified(CVars.BuildManifestUrl, info.ManifestUrl ?? "");
+                SetCVarIfUnmodified(CVars.SourceUrl, info.SourceUrl ?? "");
+                SetCVarIfUnmodified(CVars.SourceCommitId, info.SourceCommitId ?? "");
+                SetCVarIfUnmodified(CVars.SourceBranchName, info.SourceBranchName ?? "");
+                SetCVarIfUnmodified(CVars.EngineSourceBranchName, info.EngineSourceBranchName ?? "");
+                SetCVarIfUnmodified(CVars.EngineSourceUrl, info.EngineSourceUrl ?? "");
+                SetCVarIfUnmodified(CVars.EngineSourceCommitId, info.EngineSourceCommitId ?? "");
             }
 
             void SetCVarIfUnmodified(CVarDef<string> cvar, string val)
@@ -231,15 +254,28 @@ namespace Robust.Server.ServerStatus
             [property: JsonPropertyName("manifest_url")]
             string? ManifestUrl,
             [property: JsonPropertyName("manifest_download_url")]
-            string? ManifestDownloadUrl);
+            string? ManifestDownloadUrl,
+            [property: JsonPropertyName("built_on_source_url")]
+            string? SourceUrl,
+            [property: JsonPropertyName("built_on_commit_id")]
+            string? SourceCommitId,
+            [property: JsonPropertyName("built_on_branch_name")]
+            string? SourceBranchName,
+            [property: JsonPropertyName("built_on_engine_url")]
+            string? EngineSourceUrl,
+            [property: JsonPropertyName("built_on_engine_commit_id")]
+            string? EngineSourceCommitId,
+            [property: JsonPropertyName("built_on_engine_branch_name")]
+            string? EngineSourceBranchName
+        );
 
-        private sealed class ContextImpl : IStatusHandlerContext
+        private sealed partial class ContextImpl : IStatusHandlerContext // Starlight-edit
         {
             private readonly HttpListenerContext _context;
             private readonly Dictionary<string, string> _responseHeaders;
             public HttpMethod RequestMethod { get; }
             public IPEndPoint RemoteEndPoint => _context.Request.RemoteEndPoint!;
-            public Stream RequestBody => _context.Request.InputStream;
+            public Stream RequestBody => GetRequestBody(); // Starlight-edit
             public Uri Url => _context.Request.Url!;
             public bool IsGetLike => RequestMethod == HttpMethod.Head || RequestMethod == HttpMethod.Get;
             public IReadOnlyDictionary<string, StringValues> RequestHeaders { get; }
@@ -281,7 +317,7 @@ namespace Robust.Server.ServerStatus
                 RespondShared();
 
                 _context.Response.StatusCode = (int)HttpStatusCode.NoContent;
-                _context.Response.Close();
+                CloseResponse(); // Starlight-edit
 
                 return Task.CompletedTask;
             }
@@ -301,7 +337,7 @@ namespace Robust.Server.ServerStatus
                 if (RequestMethod == HttpMethod.Head)
                     return;
 
-                using var writer = new StreamWriter(_context.Response.OutputStream, EncodingHelpers.UTF8);
+                using var writer = new StreamWriter(GetResponseStream(), EncodingHelpers.UTF8); // Starlight-edit
 
                 await writer.WriteAsync(text);
             }
@@ -321,12 +357,12 @@ namespace Robust.Server.ServerStatus
 
                 if (RequestMethod == HttpMethod.Head)
                 {
-                    _context.Response.Close();
+                    CloseResponse(); // Starlight-edit
                     return;
                 }
 
-                await _context.Response.OutputStream.WriteAsync(data);
-                _context.Response.Close();
+                await GetResponseStream().WriteAsync(data); // Starlight-edit
+                CloseResponse(); // Starlight-edit
             }
 
             public Task RespondErrorAsync(HttpStatusCode code)
@@ -341,9 +377,9 @@ namespace Robust.Server.ServerStatus
                 _context.Response.StatusCode = (int)code;
                 _context.Response.ContentType = "application/json";
 
-                await JsonSerializer.SerializeAsync(_context.Response.OutputStream, jsonData);
+                await JsonSerializer.SerializeAsync(GetResponseStream(), jsonData); // Starlight-edit
 
-                _context.Response.Close();
+                CloseResponse(); // Starlight-edit
             }
 
             public Task<Stream> RespondStreamAsync(HttpStatusCode code = HttpStatusCode.OK)
@@ -352,7 +388,7 @@ namespace Robust.Server.ServerStatus
 
                 _context.Response.StatusCode = (int)code;
 
-                return Task.FromResult(_context.Response.OutputStream);
+                return Task.FromResult(GetResponseStream()); // Starlight-edit
             }
 
             public async Task<WebSocket> AcceptWebSocketAsync()

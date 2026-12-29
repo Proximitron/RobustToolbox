@@ -74,6 +74,13 @@ internal abstract class TransferImplWebSocket : BaseTransferImpl
                 HandlePostData(flags, transferId, channel);
             }
         }
+        // Starlight-start
+        catch (ProtocolViolationException e)
+        {
+            Sawmill.Warning($"Protocol violation in transfer socket of {Channel}: {e.Message}");
+            Channel.Disconnect("Error in transfer socket");
+        }
+        // Starlight-end
         catch (Exception e)
         {
             Sawmill.Error($"Error reading transfer socket: {e}");
@@ -109,7 +116,7 @@ internal abstract class TransferImplWebSocket : BaseTransferImpl
     {
         while (!cancel.IsCancellationRequested)
         {
-            var buf = ArrayPool<byte>.Shared.Rent(BufferSize);
+            var buf = new byte[BufferSize];
             var result = await ws.ReceiveAsync(buf.AsMemory(), cancel).ConfigureAwait(false);
 
             BaseTransferManager.ReceivedDataMetrics.Inc(result.Count);

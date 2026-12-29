@@ -98,8 +98,7 @@ public sealed partial class ReplayLoadManager
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
 
         _sawmill.Info($"[BUFFER] Streamed load done. Managed heap now {GC.GetTotalMemory(false) / 1024.0 / 1024.0:N0} MB " +
-                      $"({blocks.Count} data blocks indexed, window={_loadedBlockWindow}, checkpoints={checkpoints.Length}). " +
-                      $"Remaining growth during playback is the live entity world, not replay history.");
+                      $"({blocks.Count} data blocks indexed, window={_loadedBlockWindow}, checkpoints={checkpoints.Length}). ");
 
         return new ReplayData(
             provider,
@@ -141,7 +140,7 @@ public sealed partial class ReplayLoadManager
         HistoryStreamStats stats)
     {
         var i = 0;
-        var intBuf = new byte[4];
+        var maxBlockSize = ReplayBlockReader.GetMaxBlockSize(_confMan); // Starlight-edit
         var name = new ResPath($"{DataFilePrefix}{i++}.{Ext}");
         while (fileReader.Exists(name))
         {
@@ -149,16 +148,8 @@ public sealed partial class ReplayLoadManager
             var blockFile = name;
 
             using (var fileStream = fileReader.Open(name))
-            using (var decompressStream = new ZStdDecompressStream(fileStream, false))
+            using (var decompressedStream = ReplayBlockReader.Read(fileStream, name, maxBlockSize)) // Starlight-edit
             {
-                fileStream.ReadExactly(intBuf);
-                var uncompressedSize = BitConverter.ToInt32(intBuf);
-
-                var decompressedStream = new MemoryStream(uncompressedSize);
-                decompressStream.CopyTo(decompressedStream);
-                decompressedStream.Position = 0;
-                DebugTools.Assert(uncompressedSize == decompressedStream.Length);
-
                 while (decompressedStream.Position < decompressedStream.Length)
                 {
                     _serializer.DeserializeDirect(decompressedStream, out GameState state);
@@ -193,7 +184,7 @@ public sealed partial class ReplayLoadManager
             return null;
 
         // TODO replays compress init messages, then decompress them here.
-        using var fileStream = fileReader.Open(FileInit);
+        using var fileStream = ReplayFileLimits.Open(fileReader, FileInit, ReplayBlockReader.GetMaxBlockSize(_confMan)); // Starlight-edit
         _serializer.DeserializeDirect(fileStream, out ReplayMessage initData);
         return initData;
     }
@@ -213,7 +204,7 @@ public sealed partial class ReplayLoadManager
         if (!fileReader.Exists(path))
             return null;
 
-        using var file = fileReader.Open(path);
+        using var file = ReplayFileLimits.Open(fileReader, path, ReplayFileLimits.MaxMetadataSize); // Starlight-edit
         var parsed = DataNodeParser.ParseYamlStream(new StreamReader(file));
         return parsed.FirstOrDefault()?.Root as MappingDataNode;
     }
@@ -247,10 +238,10 @@ public sealed partial class ReplayLoadManager
             _sawmill.Warning($"RobustSerializer hash mismatch. Replay may fail to load!");
         }
 
-        using var stringFile = fileReader.Open(FileStrings);
+        using var stringFile = ReplayFileLimits.Open(fileReader, FileStrings, ReplayFileLimits.MaxStringsSize); // Starlight-edit
         _serializer.SetStringSerializerPackage(stringHash, stringFile.CopyToArray());
 
-        using var cvarsFile = fileReader.Open(FileCvars);
+        using var cvarsFile = ReplayFileLimits.Open(fileReader, FileCvars, ReplayFileLimits.MaxCvarsSize); // Starlight-edit
         // Note, this does not invoke the received-initial-cvars event. But at least currently, that doesn't matter
         var cvars = _confMan.LoadFromTomlStream(cvarsFile);
 

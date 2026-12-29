@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -136,7 +137,7 @@ namespace Robust.Shared.Network
         private readonly List<NetPeerData> _netPeers = new();
 
         // Client connect happens during status changed and such callbacks, so we need to defer deletion of these.
-        private readonly List<NetPeer> _toCleanNetPeers = new();
+        private readonly ConcurrentQueue<NetPeer> _toCleanNetPeers = new();
 
         private readonly Dictionary<NetConnection, TaskCompletionSource<object?>> _awaitingDisconnect
             = new();
@@ -266,6 +267,7 @@ namespace Robust.Shared.Network
             SynchronizeNetTime();
 
             IsServer = isServer;
+            InitializeIncomingLimits(); // Starlight-edit
 
             _config.OnValueChanged(CVars.NetLidgrenLogWarning, LidgrenLogWarningChanged);
             _config.OnValueChanged(CVars.NetLidgrenLogError, LidgrenLogErrorChanged);
@@ -281,6 +283,7 @@ namespace Robust.Shared.Network
             _config.OnValueChanged(CVars.NetRapidConnectionDecay, RapidConnectionDecayChanged);
             _config.OnValueChanged(CVars.NetMaxFragmentReassemblyBytesPerConnection, MaxFragmentReassemblyBytesPerConnectionChanged);
             _config.OnValueChanged(CVars.NetFragmentGroupTimeout, FragmentGroupTimeoutChanged);
+            _config.OnValueChanged(CVars.NetMaxFragmentReassemblyBytes, MaxFragmentReassemblyBytesChanged); // Starlight-edit
 
             _config.OnValueChanged(CVars.NetVerbose, NetVerboseChanged);
             _config.OnValueChanged(CVars.NetLogging, NetLoggingChanged);
@@ -424,6 +427,14 @@ namespace Robust.Shared.Network
                 netPeer.Peer.Configuration.FragmentGroupTimeout = timeout;
             }
         }
+
+        // Starlight start
+        private void MaxFragmentReassemblyBytesChanged(int limit)
+        {
+            foreach (var netPeer in _netPeers)
+                netPeer.Peer.Configuration.MaximumFragmentReassemblyBytes = limit;
+        }
+        // Starlight end
 
         private void OnAuthModeChanged(int mode)
         {
@@ -615,6 +626,7 @@ namespace Robust.Shared.Network
             _config.UnsubValueChanged(CVars.NetRapidConnectionDecay, RapidConnectionDecayChanged);
             _config.UnsubValueChanged(CVars.NetMaxFragmentReassemblyBytesPerConnection, MaxFragmentReassemblyBytesPerConnectionChanged);
             _config.UnsubValueChanged(CVars.NetFragmentGroupTimeout, FragmentGroupTimeoutChanged);
+            _config.UnsubValueChanged(CVars.NetMaxFragmentReassemblyBytes, MaxFragmentReassemblyBytesChanged); // Starlight-edit
 
             _serializer.ClientHandshakeComplete -= OnSerializerOnClientHandshakeComplete;
 
@@ -721,14 +733,9 @@ namespace Robust.Shared.Network
                 */
             }
 
-            if (_toCleanNetPeers.Count != 0)
+            while (_toCleanNetPeers.TryDequeue(out var peer))
             {
-                foreach (var peer in _toCleanNetPeers)
-                {
-                    _netPeers.RemoveAll(p => p.Peer == peer);
-                }
-
-                _toCleanNetPeers.Clear();
+                _netPeers.RemoveAll(p => p.Peer == peer);
             }
 
             SentMessagesMetrics.IncTo(sentMessages);
@@ -788,6 +795,8 @@ namespace Robust.Shared.Network
                 NetIncomingMessageType.ErrorMessage,
                 _config.GetCVar(CVars.NetLidgrenLogError));
 
+            netConfig.DisableMessageType(NetIncomingMessageType.DiscoveryRequest | NetIncomingMessageType.DiscoveryResponse); // Starlight-edit
+
             netConfig.LogRateLimiterEnabled = _config.GetCVar(CVars.NetLidgrenLogRateLimit);
             netConfig.LogRateLimitTargets = (NetLogRateLimitTarget) _config.GetCVar(CVars.NetLidgrenLogRateLimitTargets);
             netConfig.LogRateLimitBurst = _config.GetCVar(CVars.NetLidgrenLogRateLimitBurst);
@@ -846,6 +855,11 @@ namespace Robust.Shared.Network
             netConfig.ExpandMTUFailAttempts = _config.GetCVar(CVars.NetMtuExpandFailAttempts);
             netConfig.MaximumFragmentReassemblyBytesPerConnection = _config.GetCVar(CVars.NetMaxFragmentReassemblyBytesPerConnection);
             netConfig.FragmentGroupTimeout = _config.GetCVar(CVars.NetFragmentGroupTimeout);
+            netConfig.MaximumFragmentReassemblyBytes = _config.GetCVar(CVars.NetMaxFragmentReassemblyBytes); // Starlight-edit
+
+            // Game states are sent unreliably and are often larger than the MTU.
+            // Let Lidgren fragment them instead of hoping the ISP does it well.
+            netConfig.UnreliableSizeBehaviour = NetUnreliableSizeBehaviour.NormalFragmentation;
 
             return netConfig;
         }
@@ -957,7 +971,7 @@ namespace Robust.Shared.Network
                         HandleDisconnect(peer, sender, reason);
                     }
 
-                    if (_awaitingDisconnect.TryGetValue(sender, out var tcs))
+                    if (_awaitingDisconnect.Remove(sender, out var tcs)) // Starlight-edit
                     {
                         tcs.TrySetResult(null);
                     }
@@ -974,31 +988,49 @@ namespace Robust.Shared.Network
         {
             _logger.Verbose($"{sender.RemoteEndPoint}: Initial handshake complete!");
 
-            var channel = new NetChannel(this, sender, userData, loginType);
-            _assignedUserIds.Add(userData.UserId, sender);
-            _assignedUsernames.Add(userData.UserName, sender);
-            _channels.Add(sender, channel);
-            peer.AddChannel(channel);
-            channel.Encryption = encryption;
-            SetupEncryptionChannel(channel);
-
-            _strings.SendFullTable(channel);
+            // Starlight-start
+            var channel = TryAddChannel(peer, sender, userData, encryption, loginType);
+            if (channel == null)
+                return;
+            // Starlight-end
 
             try
             {
-                await Task.WhenAll(
+                // Starlight-start
+                var handshake = Task.WhenAll(
                     _serializer.Handshake(channel),
                     _transfer.ServerHandshake(channel));
+                if (!await AwaitSetupHandshake(channel, handshake))
+                    return;
+                // Starlight-end
             }
             catch (TaskCanceledException)
             {
                 // Client disconnected during handshake.
                 return;
             }
+            // Starlight-start
+            catch (Exception e)
+            {
+                _logger.Error("{0}: exception during setup handshake:\n{1}", channel.RemoteEndPoint, e);
+                channel.Disconnect(HandshakeErrorReason);
+                return;
+            }
+            // Starlight-end
 
             _logger.Info("{ConnectionEndpoint}: Connected", channel.RemoteEndPoint);
 
-            OnConnected(channel);
+            // Starlight-start
+            try
+            {
+                OnConnected(channel);
+            }
+            catch (Exception e)
+            {
+                _logger.Error("{0}: exception in Connected handler:\n{1}", channel.RemoteEndPoint, e);
+                channel.Disconnect(HandshakeErrorReason);
+            }
+            // Starlight-end
         }
 
         private void HandleDisconnect(NetPeerData peer, NetConnection connection, string reason)
@@ -1007,8 +1039,7 @@ namespace Robust.Shared.Network
 
             _logger.Info("{ConnectionEndpoint}: Disconnected ({DisconnectReason})", channel.RemoteEndPoint,
                 reason);
-            _assignedUsernames.Remove(channel.UserName);
-            _assignedUserIds.Remove(channel.UserId);
+            ReleaseUser(_assignedUserIds, _assignedUsernames, connection, channel.UserId, channel.UserName); // Starlight-edit
 
             _channels.Remove(connection);
             peer.RemoveChannel(channel);
@@ -1098,8 +1129,18 @@ namespace Robust.Shared.Network
             }
 
             // Attempt to decrypt the message, only logging if we fail to decrypt and we actually have encryption.
-            if ((!channel.Encryption?.TryDecrypt(msg)) ?? false)
+            // Starlight-start
+            if (channel.Encryption != null && !channel.Encryption.TryDecrypt(msg, out var replayRejected))
             {
+                if (replayRejected)
+                {
+                    if (_logPacketIssues)
+                        _logger.Debug($"{msg.SenderConnection.RemoteEndPoint}: Dropped a replayed or reflected encrypted packet.");
+
+                    return true;
+                }
+                // Starlight-end
+
                 if (_logPacketIssues)
                     _logger.Debug($"{msg.SenderConnection.RemoteEndPoint}: Got a packet that fails to decrypt.");
 
@@ -1134,14 +1175,15 @@ namespace Robust.Shared.Network
 
             var type = entry.Type;
 
+            // Starlight-start
+            if (!CheckIncomingLimits(channel, type, msg.LengthBytes))
+                return true;
+            // Starlight-end
+
             var instance = (NetMessage) Activator.CreateInstance(type)!;
             instance.MsgChannel = channel;
 
-            if (!_bandwidthUsage.TryGetValue(type, out var bandwidth))
-            {
-                bandwidth = 0;
-            }
-
+            var bandwidth = _bandwidthUsage.GetValueOrDefault(type, 0);
             _bandwidthUsage[type] = bandwidth + msg.LengthBytes;
 
             try

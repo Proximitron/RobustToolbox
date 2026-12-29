@@ -14,6 +14,7 @@ using Robust.Shared.Graphics;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
 using Robust.Shared.Timing;
+using SixLabors.ImageSharp.Memory;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using Color = Robust.Shared.Maths.Color;
@@ -45,6 +46,8 @@ namespace Robust.Client.Graphics.Clyde
         public ClydeHeadless()
         {
             SixLabors.ImageSharp.Configuration.Default.PreferContiguousImageBuffers = true;
+            // Content can keep spans to images after disposing them, so the memory must not be freed or reused.
+            SixLabors.ImageSharp.Configuration.Default.MemoryAllocator = new SimpleGcMemoryAllocator();
 
             var mainRt = new DummyRenderWindow(this);
             var window = new DummyWindow(mainRt) {Id = new WindowId(1)};
@@ -439,6 +442,10 @@ namespace Robust.Client.Graphics.Clyde
             {
             }
 
+            private protected override void SetDepthImpl(DepthParameters value)
+            {
+            }
+
             public override void Dispose()
             {
             }
@@ -623,8 +630,9 @@ namespace Robust.Client.Graphics.Clyde
                 // Nop.
             }
 
-            public void MaximizeOnMonitor(IClydeMonitor monitor)
+            public void Maximize()
             {
+                // Nop.
             }
 
             public void Dispose()

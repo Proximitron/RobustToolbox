@@ -97,7 +97,13 @@ internal abstract partial class SharedReplayRecordingManager : IReplayRecordingM
     private void OnCompressionChanged(int value)
     {
         // Update compression level on running replay.
-        _recState?.CompressionContext.SetParameter(ZSTD_cParameter.ZSTD_c_compressionLevel, value);
+        // Starlight-start
+        if (_recState is { } state)
+        {
+            WriteQueueTask(state,
+                () => state.CompressionContext.SetParameter(ZSTD_cParameter.ZSTD_c_compressionLevel, value));
+        }
+        // Starlight-end
     }
 
     public void SetReplayEnabled(bool value)
@@ -316,6 +322,10 @@ internal abstract partial class SharedReplayRecordingManager : IReplayRecordingM
         _recState.WriteCommandChannel.Complete();
         _recState.Done = true;
 
+        // Keep track of the worker task until it has finished writing out the remaining data, so that WaitWriteTasks()
+        // and IsWriting() actually wait for the replay file to be complete.
+        _finalizingWriteTasks.Add(_recState.WriteTask);
+
         _recState = null;
     }
 
@@ -368,7 +378,9 @@ internal abstract partial class SharedReplayRecordingManager : IReplayRecordingM
         WriteBytes(recState, ReplayZipFolder / FileStrings, stringData, CompressionLevel.NoCompression);
 
         // Save replicated cvars.
-        var cvars = NetConf.GetReplicatedVars(true).Select(x => x.name);
+        var cvars = NetConf.GetReplicatedVars(true)
+            .Where(x => !StarlightReplicatedCVars.IsForkOnly(x.name)) // Starlight-edit
+            .Select(x => x.name);
         WriteToml(recState, cvars, ReplayZipFolder / FileCvars);
     }
 
