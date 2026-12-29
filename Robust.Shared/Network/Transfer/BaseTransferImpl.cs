@@ -64,10 +64,13 @@ internal abstract partial class BaseTransferImpl(ISawmill sawmill, BaseTransferM
     protected int QueuedReceiveChunks()
     {
         var total = 0;
-        foreach (var channel in _receivingChannels.Values)
+        lock (_receivingChannels)
         {
-            if (channel.Reader.CanCount)
-                total += channel.Reader.Count;
+            foreach (var channel in _receivingChannels.Values)
+            {
+                if (channel.Reader.CanCount)
+                    total += channel.Reader.Count;
+            }
         }
 
         return total;
@@ -94,7 +97,17 @@ internal abstract partial class BaseTransferImpl(ISawmill sawmill, BaseTransferM
 
         ParseHeader(data.Span, out flags, out transferId, out var key);
 
-        if (_receivingChannels.TryGetValue(transferId, out var existing)) // Starlight-edit
+        // Starlight-start
+        Channel<ArraySegment<byte>>? existing;
+        int channelCount;
+        lock (_receivingChannels)
+        {
+            _receivingChannels.TryGetValue(transferId, out existing);
+            channelCount = _receivingChannels.Count;
+        }
+
+        if (existing != null)
+        // Starlight-end
         {
             channel = existing.Writer;
         }
@@ -110,7 +123,7 @@ internal abstract partial class BaseTransferImpl(ISawmill sawmill, BaseTransferM
             if (!Parent.CanReceive(key))
                 RejectTransfer($"Transfer with unknown or send-only key '{key}'");
 
-            if (_receivingChannels.Count >= MaxChannelCount)
+            if (channelCount >= MaxChannelCount)
                 RejectTransfer($"Reached max transfer channel count of {MaxChannelCount}");
             // Starlight-end
 
@@ -130,7 +143,15 @@ internal abstract partial class BaseTransferImpl(ISawmill sawmill, BaseTransferM
                 });
 
             channel = fullChannel.Writer;
-            _receivingChannels.Add(transferId, fullChannel); // Starlight-edit
+            // Starlight-start
+            lock (_receivingChannels)
+            {
+                if (_receivingClosed)
+                    throw new ProtocolViolationException("Transfer is already closed");
+
+                _receivingChannels.Add(transferId, fullChannel);
+            }
+            // Starlight-end
 
             TransferReceived(key, fullChannel.Reader);
         }
@@ -142,8 +163,13 @@ internal abstract partial class BaseTransferImpl(ISawmill sawmill, BaseTransferM
         {
             Sawmill.Verbose($"Finishing transfer stream {transferId}");
 
-            channel.Complete();
-            _receivingChannels.Remove(transferId);
+            // Starlight-start
+            channel.TryComplete();
+            lock (_receivingChannels)
+            {
+                _receivingChannels.Remove(transferId);
+            }
+            // Starlight-end
         }
     }
 
@@ -443,10 +469,16 @@ internal abstract partial class BaseTransferImpl(ISawmill sawmill, BaseTransferM
 
     public virtual void Dispose()
     {
-        foreach (var channel in _receivingChannels.Values)
+        // Starlight-start
+        lock (_receivingChannels)
         {
-            channel.Writer.Complete(); // Starlight-edit
+            _receivingClosed = true;
+            foreach (var channel in _receivingChannels.Values)
+            {
+                channel.Writer.TryComplete();
+            }
         }
+        // Starlight-end
     }
 
     protected enum Opcode : byte

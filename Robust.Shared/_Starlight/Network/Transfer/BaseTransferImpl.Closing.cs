@@ -6,6 +6,8 @@ namespace Robust.Shared.Network.Transfer;
 
 internal abstract partial class BaseTransferImpl
 {
+    private bool _receivingClosed;
+
     protected abstract partial class ChunkedSendStream
     {
         private void FinishAbandoned()

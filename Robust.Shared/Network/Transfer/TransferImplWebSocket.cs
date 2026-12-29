@@ -1,5 +1,4 @@
-﻿using System;
-using System.Buffers;
+using System;
 using System.IO;
 using System.Net;
 using System.Net.WebSockets;
@@ -20,11 +19,13 @@ internal abstract class TransferImplWebSocket : BaseTransferImpl
 
     internal const int RandomKeyBytes = 32;
 
-    private readonly byte[] _headerBuffer = ArrayPool<byte>.Shared.Rent(MaxHeaderSize);
+    private readonly byte[] _headerBuffer = new byte[MaxHeaderSize]; // Starlight-edit
 
     private readonly CancellationTokenSource _readCancel = new();
 
     public WebSocket? WebSocket;
+
+    protected bool IsDisposed => _readCancel.IsCancellationRequested; // Starlight-edit
 
     protected TransferImplWebSocket(ISawmill sawmill, BaseTransferManager parent, INetChannel channel)
         : base(sawmill, parent, channel)
@@ -75,6 +76,10 @@ internal abstract class TransferImplWebSocket : BaseTransferImpl
             }
         }
         // Starlight-start
+        catch (Exception e) when (IsDisposed)
+        {
+            Sawmill.Debug($"Transfer socket of {Channel} closed: {e.Message}");
+        }
         catch (ProtocolViolationException e)
         {
             Sawmill.Warning($"Protocol violation in transfer socket of {Channel}: {e.Message}");
@@ -133,11 +138,10 @@ internal abstract class TransferImplWebSocket : BaseTransferImpl
 
     public override void Dispose()
     {
-        base.Dispose();
-
-        WebSocket?.Dispose();
+        // Starlight-start
         _readCancel.Cancel();
-
-        ArrayPool<byte>.Shared.Return(_headerBuffer);
+        base.Dispose();
+        WebSocket?.Dispose();
+        // Starlight-end
     }
 }

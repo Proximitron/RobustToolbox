@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Net;
 using System.Security.Cryptography;
 using System.Threading;
@@ -109,6 +109,14 @@ internal sealed class ServerTransferImplWebSocket : TransferImplWebSocket
         // We've connected.
         // Clear key so this can't be reconnected to.
         Key = null;
+
+        // Starlight-start
+        if (IsDisposed)
+        {
+            WebSocket.Dispose();
+            return;
+        }
+        // Starlight-end
 
         _connectTcs.TrySetResult();
 
