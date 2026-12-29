@@ -277,7 +277,7 @@ internal abstract partial class BaseTransferImpl(ISawmill sawmill, BaseTransferM
         }
     }
 
-    protected abstract class ChunkedSendStream : SaneStream
+    protected abstract partial class ChunkedSendStream : SaneStream // Starlight-edit
     {
         protected readonly BaseTransferImpl Parent;
         private readonly long _id;
@@ -437,7 +437,7 @@ internal abstract partial class BaseTransferImpl(ISawmill sawmill, BaseTransferM
         ~ChunkedSendStream()
         {
             // Have to do this so the stream isn't permanently hanging on the receiving side.
-            FlushAsync(finish: true).AsTask().Wait();
+            FinishAbandoned(); // Starlight-edit
         }
     }
 
