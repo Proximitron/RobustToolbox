@@ -8,6 +8,8 @@ namespace Robust.Shared.Network;
 
 public sealed partial class NetManager : IClientEventFilterHost
 {
+    internal const int IncomingMessageOverhead = 32;
+
     private static readonly HashSet<Type> IncomingLimitExempt =
     [
         typeof(MsgTransferData),
@@ -32,16 +34,19 @@ public sealed partial class NetManager : IClientEventFilterHost
 
     private bool CheckIncomingLimits(NetChannel channel, Type type, int bytes)
     {
-        if (!IsServer || IncomingLimitExempt.Contains(type))
+        if (!IsServer)
             return true;
 
         if (channel.IncomingLimitExceeded)
             return false;
 
+        var exempt = IncomingLimitExempt.Contains(type);
+        var cost = exempt ? IncomingMessageOverhead : bytes + IncomingMessageOverhead;
+
         string reason;
-        if (_maxClientMessageSize > 0 && bytes > _maxClientMessageSize)
+        if (!exempt && _maxClientMessageSize > 0 && bytes > _maxClientMessageSize)
             reason = "message is too large";
-        else if (!channel.IncomingBudget.TryTake(_timing.RealTime, bytes, _clientMessageRate, _clientMessageBurst))
+        else if (!channel.IncomingBudget.TryTake(_timing.RealTime, cost, _clientMessageRate, _clientMessageBurst))
             reason = "too much data";
         else
             return true;

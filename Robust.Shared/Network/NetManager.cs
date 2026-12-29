@@ -1137,6 +1137,7 @@ namespace Robust.Shared.Network
                     if (_logPacketIssues)
                         _logger.Debug($"{msg.SenderConnection.RemoteEndPoint}: Dropped a replayed or reflected encrypted packet.");
 
+                    CheckIncomingLimits(channel, typeof(NetMessage), msg.LengthBytes);
                     return true;
                 }
                 // Starlight-end
