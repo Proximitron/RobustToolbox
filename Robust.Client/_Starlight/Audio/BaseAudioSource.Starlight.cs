@@ -62,7 +62,10 @@ public abstract partial class BaseAudioSource
         AL.Source(SourceHandle, ALSourcef.ReferenceDistance, snapshot.ReferenceDistance);
         AL.Source(SourceHandle, ALSource3f.Position, snapshot.Position.X, snapshot.Position.Y, 0);
         AL.Source(SourceHandle, ALSource3f.Velocity, snapshot.Velocity.X, snapshot.Velocity.Y, 0);
-        AL.Source(SourceHandle, ALSourcef.Gain, _gain);
+
+        // New device may differ in EFX support, Occlusion below sets this again if needed.
+        _occlusionGain = 1f;
+        RefreshGain();
 
         // Re-applies the low-pass filter (EFX) or the gain based occlusion.
         Occlusion = _occlusion;

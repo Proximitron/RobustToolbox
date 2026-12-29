@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -361,6 +360,8 @@ namespace Robust.Client.Graphics.Clyde
                     screenCenter,
                     screenScale);
                 var entityPostRenderTargetSize = Clyde.GetPostShaderTargetSize(spriteScreenBounds);
+                using var _ = _clyde.DebugGroupDeferred("Post-shaders", entity);
+
                 var entityPostRenderTarget = _clyde.RentPostShaderRenderTarget(entityPostRenderTargetSize);
 
                 if (entityPostRenderTarget == null)
@@ -505,16 +506,9 @@ namespace Robust.Client.Graphics.Clyde
                     throw new ArgumentException("Texture must be a basic texture.");
                 }
 
-                // Starlight-start
-                var fixedVertices = _clyde.PrimitiveColorsForShader(vertices, out var rented);
-                var castSpan = MemoryMarshal.Cast<DrawVertexUV2DColor, Vertex2D>(fixedVertices);
-                // Starlight-end
+                var castSpan = MemoryMarshal.Cast<DrawVertexUV2DColor, Vertex2D>(vertices);
 
                 _clyde.DrawPrimitives(primitiveTopology, clydeTexture.TextureId, castSpan);
-                // Starlight-start
-                if (rented != null)
-                    ArrayPool<DrawVertexUV2DColor>.Shared.Return(rented);
-                // Starlight-end
             }
 
             #region Starlight
@@ -530,16 +524,9 @@ namespace Robust.Client.Graphics.Clyde
                     throw new ArgumentException("Texture must be a basic texture.");
                 }
 
-                // Starlight-start
-                var fixedVertices = _clyde.PrimitiveColorsForShader(vertices, out var rented);
-                var castSpan = MemoryMarshal.Cast<DrawVertexUV2DColor, Vertex2D>(fixedVertices);
-                // Starlight-end
+                var castSpan = MemoryMarshal.Cast<DrawVertexUV2DColor, Vertex2D>(vertices);
 
                 _clyde.DrawPrimitives(primitiveTopology, clydeTexture.TextureId, indices, castSpan);
-                // Starlight-start
-                if (rented != null)
-                    ArrayPool<DrawVertexUV2DColor>.Shared.Return(rented);
-                // Starlight-end
             }
 
             // ---- (end) ----

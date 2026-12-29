@@ -203,8 +203,8 @@ internal sealed class StarlightLoadingScreen
         var alpha = MathF.Sin(MathF.PI * t);
 
         var normal = new Vector2(-dir.Y, dir.X) * 1.2f;
-        var headColor = Color.FromSrgb(Color.White.WithAlpha(0.9f * alpha));
-        var tailColor = Color.FromSrgb(AccentLight.WithAlpha(0f));
+        var headColor = Color.White.WithAlpha(0.9f * alpha);
+        var tailColor = AccentLight.WithAlpha(0f);
 
         Span<Vertex> verts =
         [
@@ -459,8 +459,7 @@ internal sealed class StarlightLoadingScreen
             return;
         }
 
-        var inner = Color.FromSrgb(color);
-        var outer = Color.FromSrgb(color.WithAlpha(0f));
+        var outer = color.WithAlpha(0f);
 
         Span<Vertex> verts = stackalloc Vertex[segments * 3];
         var prev = center + new Vector2(radius, 0);
@@ -468,7 +467,7 @@ internal sealed class StarlightLoadingScreen
         {
             var angle = (i + 1) / (float) segments * MathF.Tau;
             var next = center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
-            verts[i * 3] = new Vertex(center, Vector2.Zero, inner);
+            verts[i * 3] = new Vertex(center, Vector2.Zero, color);
             verts[i * 3 + 1] = new Vertex(prev, Vector2.Zero, outer);
             verts[i * 3 + 2] = new Vertex(next, Vector2.Zero, outer);
             prev = next;
@@ -480,10 +479,10 @@ internal sealed class StarlightLoadingScreen
     private static void GradientQuad(Span<Vertex> verts, Vector2 topLeft, Vector2 size,
         Color topLeftColor, Color topRightColor, Color bottomLeftColor, Color bottomRightColor)
     {
-        var tl = new Vertex(topLeft, Vector2.Zero, Color.FromSrgb(topLeftColor));
-        var tr = new Vertex(topLeft + new Vector2(size.X, 0), Vector2.Zero, Color.FromSrgb(topRightColor));
-        var bl = new Vertex(topLeft + new Vector2(0, size.Y), Vector2.Zero, Color.FromSrgb(bottomLeftColor));
-        var br = new Vertex(topLeft + size, Vector2.Zero, Color.FromSrgb(bottomRightColor));
+        var tl = new Vertex(topLeft, Vector2.Zero, topLeftColor);
+        var tr = new Vertex(topLeft + new Vector2(size.X, 0), Vector2.Zero, topRightColor);
+        var bl = new Vertex(topLeft + new Vector2(0, size.Y), Vector2.Zero, bottomLeftColor);
+        var br = new Vertex(topLeft + size, Vector2.Zero, bottomRightColor);
 
         verts[0] = tl;
         verts[1] = tr;

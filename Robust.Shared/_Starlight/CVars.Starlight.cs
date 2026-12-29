@@ -165,13 +165,6 @@ public abstract partial class CVars
         CVarDef.Create("replay.load_memory_budget_mb", 1024, CVar.CLIENTONLY | CVar.ARCHIVE);
 
     /// <summary>
-    /// Fixes vertex colors passed through <c>DrawPrimitives</c> (circles, polygons, gradients) being converted from
-    /// sRGB to linear twice, which made them come out much darker than the requested color.
-    /// </summary>
-    public static readonly CVarDef<bool> DisplayPrimitiveColorFix =
-        CVarDef.Create("display.primitive_color_fix", true, CVar.CLIENTONLY | CVar.ARCHIVE);
-
-    /// <summary>
     /// Load RenderDoc into the client before the window and GL context are created, so frames can be captured
     /// with its hotkey (F12 / Print Screen) or the <c>renderdoc_capture</c> command. Read once at startup.
     /// The library is taken from <c>ROBUST_RENDERDOC_PATH</c>, else from the default RenderDoc install.

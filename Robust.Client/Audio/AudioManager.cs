@@ -95,6 +95,32 @@ internal sealed partial class AudioManager : IAudioInternal
         return true; // Starlight
     }
 
+    /// <summary>
+    /// Checks whether the default audio device can be opened and an OpenAL context can be created on it.
+    /// </summary>
+    internal static bool IsAudioAvailable()
+    {
+        var device = ALC.OpenDevice(null);
+
+        if (device == ALDevice.Null)
+            return false; // No device, so there is nothing to close.
+
+        try
+        {
+            var context = ALC.CreateContext(device, new[] { 0 });
+
+            if (context == ALContext.Null)
+                return false;
+
+            ALC.DestroyContext(context);
+            return true;
+        }
+        finally
+        {
+            ALC.CloseDevice(device);
+        }
+    }
+
     public IReadOnlyList<string> GetAudioDevices()
     {
         // Starlight-start: UTF-8 device names.

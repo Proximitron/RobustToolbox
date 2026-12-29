@@ -20,6 +20,7 @@ using Robust.Shared.IoC;
 using Robust.Shared.Log;
 using Robust.Shared.Maths;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Memory;
 using SixLabors.ImageSharp.PixelFormats;
 
 namespace Robust.Client.ResourceManagement
@@ -35,6 +36,19 @@ namespace Robust.Client.ResourceManagement
         [Dependency] private IConfigurationManager _configurationManager = default!;
 
         private readonly List<SpriteComponent> _toDeserialize = []; // Starlight-edit
+
+        /// <summary>
+        /// Makes an ImageSharp configuration that doesn't pool image memory.
+        /// </summary>
+        /// <remarks>
+        /// Preloading has thousands of images alive at once and the default config pools them which we don't want and just want them dropped.
+        /// </remarks>
+        private static SixLabors.ImageSharp.Configuration CreatePreloadConfiguration()
+        {
+            var configuration = SixLabors.ImageSharp.Configuration.Default.Clone();
+            configuration.MemoryAllocator = new SimpleGcMemoryAllocator();
+            return configuration;
+        }
 
         public void PreloadTextures()
         {
@@ -112,6 +126,7 @@ namespace Robust.Client.ResourceManagement
                 .Select(p => new TextureResource.LoadStepData {Path = p})
                 .ToArray()); // Starlight-edit
 
+            var configuration = CreatePreloadConfiguration();
             LoadingPump.RunBlocking(() => Parallel.ForEach(texList, data => // Starlight-edit
             {
                 try
@@ -123,7 +138,7 @@ namespace Robust.Client.ResourceManagement
                         return;
                     }
 
-                    TextureResource.LoadPreTextureData(_manager, data);
+                    TextureResource.LoadPreTextureData(_manager, data, configuration);
                 }
                 catch (Exception e)
                 {
@@ -233,6 +248,7 @@ namespace Robust.Client.ResourceManagement
                 .Select(p => new RSIResource.LoadStepData {Path = p})
                 .ToArray()); // Starlight-edit
 
+            var configuration = CreatePreloadConfiguration();
             LoadingPump.RunBlocking(() => Parallel.For( // Starlight-edit
                 0,
                 rsiList.Length,
@@ -241,7 +257,7 @@ namespace Robust.Client.ResourceManagement
                     ref var datum = ref rsiList[i];
                     try
                     {
-                        RSIResource.LoadPreTexture(_manager, ref datum);
+                        RSIResource.LoadPreTexture(_manager, ref datum, configuration);
                     }
                     catch (Exception e)
                     {
