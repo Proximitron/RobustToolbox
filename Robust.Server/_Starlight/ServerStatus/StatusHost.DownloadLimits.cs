@@ -87,6 +87,7 @@ internal sealed partial class StatusHost
         catch (Exception e)
         {
             _httpSawmill.Error($"Error inside ProcessDownloadRequestAsync:\n{e}");
+            AbortResponse(context);
         }
         finally
         {

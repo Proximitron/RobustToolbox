@@ -80,6 +80,7 @@ namespace Robust.Server.ServerStatus
             catch (Exception e) when (IsClientDisconnect(e))
             {
                 _httpSawmill.Debug($"Client {apiContext.RemoteEndPoint} disconnected during request: {e.Message}");
+                AbortResponse(context);
             }
             // Starlight-end
             catch (Exception e)
@@ -171,14 +172,16 @@ namespace Robust.Server.ServerStatus
                 Task.Run(async () =>
 #pragma warning restore 4014
                 {
+                    HttpListenerContext? ctx = null; // Starlight-edit
                     try
                     {
-                        var ctx = await getContextTask;
+                        ctx = await getContextTask; // Starlight-edit
                         await ProcessRequestAsync(ctx);
                     }
                     catch (Exception e)
                     {
                         _httpSawmill.Error($"Error inside ProcessRequestAsync:\n{e}");
+                        AbortResponse(ctx); // Starlight-edit
                     }
                     finally
                     {
