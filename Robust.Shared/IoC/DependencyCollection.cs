@@ -24,7 +24,7 @@ namespace Robust.Shared.IoC
         where T : class;
 
     /// <inheritdoc />
-    internal sealed class DependencyCollection : IDependencyCollection
+    internal sealed partial class DependencyCollection : IDependencyCollection // Starlight-edit
     {
         private delegate void InjectorDelegate(object target, object[] services);
 
@@ -507,6 +507,7 @@ namespace Robust.Shared.IoC
                     if (reverse.TryGetValue(value, out var type))
                     {
                         // We have something with the same instance type, use that.
+                        CheckServiceType(key, newDeps[type]); // Starlight-edit
                         newDeps[key] = newDeps[type];
                         continue;
                     }
@@ -515,6 +516,7 @@ namespace Robust.Shared.IoC
                     {
                         // Yay for delegate covariance
                         var instance = _resolveFactories[value].Invoke(newDeps);
+                        CheckServiceType(key, instance); // Starlight-edit
                         newDeps[key] = instance;
                         reverse[value] = key;
                         injectList.Add(instance);
@@ -735,6 +737,7 @@ namespace Robust.Shared.IoC
                     }
                 }
 
+                CheckServiceType(field.FieldType, service); // Starlight-edit
                 services.Add(service);
 
                 // Load services array.
