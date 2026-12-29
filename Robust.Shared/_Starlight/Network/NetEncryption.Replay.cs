@@ -56,14 +56,11 @@ internal sealed partial class NetEncryption
                 }
                 else
                 {
-                    for (var i = _replayHighest + 1; i < counter; i++)
-                    {
-                        SetBit(i, false);
-                    }
+                    ClearBits(_replayHighest + 1, advance);
                 }
 
                 _replayHighest = counter;
-                SetBit(counter, true);
+                SetBit(counter);
                 return true;
             }
 
@@ -73,7 +70,7 @@ internal sealed partial class NetEncryption
             if (GetBit(counter))
                 return false;
 
-            SetBit(counter, true);
+            SetBit(counter);
             return true;
         }
     }
@@ -84,15 +81,25 @@ internal sealed partial class NetEncryption
         return (_replayBitmap[index / 64] & (1ul << (int) (index % 64))) != 0;
     }
 
-    private void SetBit(ulong counter, bool value)
+    private void ClearBits(ulong start, ulong count)
+    {
+        while (count > 0)
+        {
+            var index = start % ReplayWindowSize;
+            var bit = (int) (index % 64);
+            var cleared = Math.Min(64 - (ulong) bit, count);
+            var mask = cleared == 64 ? ulong.MaxValue : ((1ul << (int) cleared) - 1) << bit;
+
+            _replayBitmap[index / 64] &= ~mask;
+            start += cleared;
+            count -= cleared;
+        }
+    }
+
+    private void SetBit(ulong counter)
     {
         var index = counter % ReplayWindowSize;
         ref var word = ref _replayBitmap[index / 64];
-        var mask = 1ul << (int) (index % 64);
-
-        if (value)
-            word |= mask;
-        else
-            word &= ~mask;
+        word |= 1ul << (int) (index % 64);
     }
 }

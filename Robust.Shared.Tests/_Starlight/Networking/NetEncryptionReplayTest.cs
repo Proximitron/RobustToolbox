@@ -53,6 +53,31 @@ public sealed class NetEncryptionReplayTest
     }
 
     [Test]
+    public void RandomJumpsMatchModel()
+    {
+        var (_, serverEnc) = MakeEncryptionPair();
+        var random = new System.Random(1234);
+        var seen = new HashSet<ulong>();
+        var highest = 0ul;
+
+        for (var i = 0; i < 50_000; i++)
+        {
+            ulong counter;
+            if (random.Next(4) == 0)
+                counter = highest + (ulong) random.Next(1, random.Next(2) == 0 ? 200 : NetEncryption.ReplayWindowSize + 100);
+            else
+                counter = highest - Math.Min(highest, (ulong) random.Next(random.Next(2) == 0 ? 200 : NetEncryption.ReplayWindowSize + 100));
+
+            var expected = counter != 0
+                && (counter > highest || highest - counter < NetEncryption.ReplayWindowSize)
+                && seen.Add(counter);
+
+            Assert.That(serverEnc.TryAcceptNonce(ClientNonce(counter)), Is.EqualTo(expected), $"{counter} of {highest}");
+            highest = Math.Max(highest, counter);
+        }
+    }
+
+    [Test]
     public void ReplayRejected()
     {
         var (_, serverEnc) = MakeEncryptionPair();
