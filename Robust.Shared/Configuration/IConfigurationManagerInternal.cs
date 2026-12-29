@@ -4,7 +4,7 @@ using System.Reflection;
 
 namespace Robust.Shared.Configuration
 {
-    internal interface IConfigurationManagerInternal : IConfigurationManager
+    internal partial interface IConfigurationManagerInternal : IConfigurationManager // Starlight-edit
     {
         void OverrideConVars(IEnumerable<(string key, string value)> cVars);
         void LoadCVarsFromAssembly(Assembly assembly);

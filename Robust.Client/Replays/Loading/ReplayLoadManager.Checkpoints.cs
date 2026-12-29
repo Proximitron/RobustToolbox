@@ -338,7 +338,7 @@ public sealed partial class ReplayLoadManager
                     foreach (var (name, value) in cvar.ReplicatedCvars)
                     {
                         // Starlight-start
-                        if (!_confMan.IsCVarRegistered(name))
+                        if (!_confMan.IsReplicatedCVar(name))
                             continue;
                         // Starlight-end
 

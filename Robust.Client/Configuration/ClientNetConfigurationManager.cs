@@ -128,6 +128,14 @@ internal sealed partial class ClientNetConfigurationManager : NetConfigurationMa
             if ((cVar.Flags & CVar.CLIENT) != 0)
                 continue; // ignore the server specified value.
 
+            // Starlight-start
+            if ((cVar.Flags & CVar.REPLICATED) == 0)
+            {
+                Sawmill.Warning($"Ignoring CVar that is not replicated: '{name}'");
+                continue;
+            }
+            // Starlight-end
+
             // Actually set the CVar
             SetCVarInternal(name, value, tick);
 

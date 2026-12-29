@@ -243,7 +243,7 @@ public sealed partial class ReplayLoadManager
 
         using var cvarsFile = ReplayFileLimits.Open(fileReader, FileCvars, ReplayFileLimits.MaxCvarsSize); // Starlight-edit
         // Note, this does not invoke the received-initial-cvars event. But at least currently, that doesn't matter
-        var cvars = _confMan.LoadFromTomlStream(cvarsFile);
+        var cvars = _confMan.LoadReplicatedFromTomlStream(cvarsFile); // Starlight-edit
 
         _timing.CurTick = new GameTick(uint.Parse(startTick));
         _timing.TimeBase = (new TimeSpan(long.Parse(timeBaseTimespan)), new GameTick(uint.Parse(timeBaseTick)));

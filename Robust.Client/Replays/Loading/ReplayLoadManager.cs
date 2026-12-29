@@ -24,7 +24,7 @@ public sealed partial class ReplayLoadManager : IReplayLoadManager
     [Dependency] private IComponentFactory _factory = default!;
     [Dependency] private IPrototypeManager _protoMan = default!;
     [Dependency] private ILocalizationManager _locMan = default!;
-    [Dependency] private IConfigurationManager _confMan = default!;
+    [Dependency] private IConfigurationManagerInternal _confMan = default!; // Starlight-edit
     [Dependency] private NetworkResourceManager _netResMan = default!;
     [Dependency] private IClientGameStateManager _gameState = default!;
     [Dependency] private IClientRobustSerializer _serializer = default!;
