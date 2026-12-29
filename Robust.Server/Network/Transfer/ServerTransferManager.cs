@@ -1,5 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
+using System;
+using System.Collections.Concurrent; // Starlight-edit
 using System.IO;
 using System.Net;
 using System.Threading.Tasks;
@@ -22,7 +22,7 @@ internal sealed class ServerTransferManager : BaseTransferManager, ITransferMana
     private readonly IStatusHost _statusHost;
     private readonly IServerNetManager _netManager;
 
-    private readonly Dictionary<NetUserId, Player> _onlinePlayers = new();
+    private readonly ConcurrentDictionary<NetUserId, Player> _onlinePlayers = new(); // Starlight-edit
 
     internal ServerTransferManager(IConfigurationManager cfg, IStatusHost statusHost, IServerNetManager netManager, ILogManager logManager, ITaskManager taskManager)
         : base(logManager, NetMessageAccept.Server, taskManager)
@@ -144,7 +144,10 @@ internal sealed class ServerTransferManager : BaseTransferManager, ITransferMana
             Impl = impl,
         };
 
-        _onlinePlayers.Add(channel.UserId, datum);
+        // Starlight-start
+        if (!_onlinePlayers.TryAdd(channel.UserId, datum))
+            throw new InvalidOperationException("We already have data for this user??");
+        // Starlight-end
 
         await impl.ServerInit();
     }
@@ -157,7 +160,7 @@ internal sealed class ServerTransferManager : BaseTransferManager, ITransferMana
 
     private void NetManagerOnDisconnect(object? sender, NetDisconnectedArgs e)
     {
-        if (!_onlinePlayers.Remove(e.Channel.UserId, out var player))
+        if (!_onlinePlayers.TryRemove(e.Channel.UserId, out var player)) // Starlight-edit
             return;
 
         Sawmill.Debug("Cleaning up connection for channel {Player} that disconnected", e.Channel);
