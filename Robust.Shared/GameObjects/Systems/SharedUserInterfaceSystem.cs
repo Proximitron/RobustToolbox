@@ -73,7 +73,7 @@ public abstract partial class SharedUserInterfaceSystem : EntitySystem
     // Range checks per BUI key type this tick, and reused counter children. Per state type monitors live in _stateMonitors.
     private readonly Dictionary<Type, long> _rangeCheckCounts = new();
     private readonly Dictionary<Type, Counter.Child> _rangeCheckMonitors = new();
-    private readonly Dictionary<(EntityUid Ui, Enum Key, EntityUid Actor), TimeSpan> _nextServerRangeChecks = new(); // Starlight
+    private readonly Dictionary<(EntityUid Ui, Enum Key, EntityUid Actor), TimeSpan> _nextServerRangeChecks = new(); // Starlight-edit
 
     private readonly Stopwatch _stopwatch = new();
 
@@ -274,9 +274,7 @@ public abstract partial class SharedUserInterfaceSystem : EntitySystem
 
     private void CloseUiInternal(Entity<UserInterfaceComponent?> ent, Enum key, EntityUid actor)
     {
-        // Starlight - start
-        _nextServerRangeChecks.Remove((ent.Owner, key, actor));
-        // Starlight - end
+        _nextServerRangeChecks.Remove((ent.Owner, key, actor)); // Starlight-edit
 
         if (!UIQuery.Resolve(ent.Owner, ref ent.Comp, false))
             return;
@@ -1274,7 +1272,12 @@ public abstract partial class SharedUserInterfaceSystem : EntitySystem
 
         // Starlight - start
         var currentTime = _netManager.IsServer ? _timing.CurTime : default;
-        // Starlight - end
+        // Starlight-start
+        if (MetricsEnabled)
+            _stopwatch.Restart();
+
+        var currentTime = _netManager.IsServer ? _timing.CurTime : default;
+        // Starlight-end
 
         var query = AllEntityQuery<ActiveUserInterfaceComponent, UserInterfaceComponent>();
         // Run these in parallel because it's expensive.
@@ -1300,7 +1303,7 @@ public abstract partial class SharedUserInterfaceSystem : EntitySystem
                     if (_netManager.IsClient && !actor.IsValid())
                         continue; // Client might not have received the entity. Server should log errors.
 
-                    // Starlight - start
+                    // Starlight-start
                     if (_netManager.IsServer && data.ServerRangeCheckIntervalSeconds > 0f)
                     {
                         var rangeCheckKey = (uid, key, actor);
@@ -1311,7 +1314,7 @@ public abstract partial class SharedUserInterfaceSystem : EntitySystem
                         _nextServerRangeChecks[rangeCheckKey] =
                             currentTime + TimeSpan.FromSeconds(data.ServerRangeCheckIntervalSeconds);
                     }
-                    // Starlight - end
+                    // Starlight-end
 
                     // Starlight-start
                     if (MetricsEnabled)
