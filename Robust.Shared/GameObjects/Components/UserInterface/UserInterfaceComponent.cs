@@ -118,9 +118,10 @@ namespace Robust.Shared.GameObjects
         [DataField]
         public float InteractionRange = 2f;
 
-        // Starlight: Zero keeps the default every-update range check.
-        [DataField] // Starlight
-        public float ServerRangeCheckIntervalSeconds; // Starlight
+        // Starlight-start
+        [DataField]
+        public float ServerRangeCheckIntervalSeconds;
+        // Starlight-end
 
         // TODO BUI move to content?
         // I've tried to keep the name general, but really this is a bool for: can ghosts/stunned/dead people press buttons on this UI?
