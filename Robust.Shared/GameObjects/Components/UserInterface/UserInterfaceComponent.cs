@@ -145,7 +145,7 @@ namespace Robust.Shared.GameObjects
             ClientType = data.ClientType;
             InteractionRange = data.InteractionRange;
             RequireInputValidation = data.RequireInputValidation;
-            ServerRangeCheckIntervalSeconds = data.ServerRangeCheckIntervalSeconds; // Starlight
+            ServerRangeCheckIntervalSeconds = data.ServerRangeCheckIntervalSeconds; // Starlight-edit
         }
     }
 
